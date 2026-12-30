@@ -31,6 +31,18 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 SESSION_SECRET = os.environ["SESSION_SECRET"]
 
+# Optional: lets another program manage one server's clients without the admin password.
+API_KEY_SHA256 = os.environ.get("API_KEY_SHA256", "").strip().lower()
+API_KEY_SERVER_ID = os.environ.get("API_KEY_SERVER_ID", "").strip()
+API_KEY_ROUTES = {
+    ("GET", "system"), ("GET", "status"),
+    ("GET", "clients"), ("POST", "clients"), ("DELETE", "clients/{name}"),
+    ("GET", "clients/{name}/download"), ("PUT", "clients/{name}/limits"),
+    ("POST", "clients/{name}/renew"), ("POST", "clients/{name}/reset-usage"),
+    ("GET", "endpoints"), ("GET", "endpoints/{name}/logs"),
+    ("POST", "endpoints/{name}/start"), ("POST", "endpoints/{name}/stop"), ("POST", "endpoints/{name}/restart"),
+}
+
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 ERROR_STATUS = {"not_found": 404, "conflict": 409, "bad_request": 400, "internal": 500}
@@ -65,7 +77,21 @@ def verify_password(password: str) -> bool:
     return hmac.compare_digest(candidate, bytes.fromhex(cfg["hash"]))
 
 
+def _require_key(request: Request, header: str) -> None:
+    """Another program's key opens one server and only what API_KEY_ROUTES lists; it can
+    never see that other servers exist, and backups (which hold the CA key) stay out."""
+    key = header.removeprefix("Bearer ").encode()
+    if not API_KEY_SHA256 or not hmac.compare_digest(hashlib.sha256(key).hexdigest(), API_KEY_SHA256):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    route = (request.method, request.scope["route"].path.removeprefix("/api/servers/{server_id}/"))
+    if route not in API_KEY_ROUTES or str(request.path_params.get("server_id")) != API_KEY_SERVER_ID:
+        raise HTTPException(status_code=403, detail="This key can't do that.")
+
+
 def require_auth(request: Request) -> None:
+    header = request.headers.get("authorization")
+    if header is not None:
+        return _require_key(request, header)
     sess = request.session
     if not sess.get("auth"):
         raise HTTPException(status_code=401, detail="Not authenticated")

@@ -239,6 +239,15 @@ chown ovpndash:ovpndash /etc/ovpn-dashboard/config.env
 
 That's the entire config — no `VPN_ENDPOINT` here anymore; each server's own dial-in address is set when you add it in the UI.
 
+**Optional — a key for another program.** To let another program manage the clients of *one* server, make a key and keep only its hash here:
+
+```bash
+KEY=$(openssl rand -hex 32); echo "$KEY"    # goes into the other program
+printf 'API_KEY_SHA256=%s\nAPI_KEY_SERVER_ID=%s\n' "$(printf %s "$KEY" | sha256sum | cut -d' ' -f1)" "2" >> /etc/ovpn-dashboard/config.env
+```
+
+`2` is the server's ID. The key can read that server's status, manage its clients and start, stop or restart its endpoints; it can't see other servers, backups or settings. Restart `ovpn-dashboard` after changing it.
+
 ### A3. systemd service
 
 ```bash

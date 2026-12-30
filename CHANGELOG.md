@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **A key for another program, limited to one server.** With `API_KEY_SHA256` and
+  `API_KEY_SERVER_ID` set, a request with `Authorization: Bearer <key>` can read that
+  server's status, manage its clients and start, stop or restart its endpoints. It cannot
+  see other servers, take or restore backups, or change panel settings. Off by default.
+
 ## 2.2.0 — Redesigned panel and enforcement fixes
 
 ### Changed
